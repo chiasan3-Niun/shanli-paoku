@@ -850,6 +850,8 @@ function wordQuestion(forceType) {
     sub: WORD_DATA[settings.lang].name + "・單元" + target.u + "「" + UNITS[target.u - 1] + "」・" + target.lv,
     options: options, answer: options.findIndex(o => o.correct),
     speaker: btn => playWordAudio(settings.lang, target.c, btn),
+    /* 看中文選族語：題幹喇叭會唸出正確單字洩漏答案，答完才顯示 */
+    stemSpeaker: type !== "zh2f",
     autoplay: type === "listen",
     feedback: "正確答案：" + target.f + " 是「" + target.z + "」"
   };
@@ -913,7 +915,7 @@ function sentenceQuestion(forceType) {
       typeLabel: subjectQ ? "詞句題・主語題（看中文，聽三句選一）" : "詞句題・看中文，聽三句選一",
       prompt: target.zh, promptClass: "sent",
       options: opts.map(s => ({ audio: s.audio, reveal: s.at + "（" + s.zh + "）", correct: s === target })),
-      answer: opts.indexOf(target), autoplay: false
+      answer: opts.indexOf(target), autoplay: false, stemSpeaker: false,
     });
   }
   if (type === "tf" || type === "pic_tf") {
@@ -965,7 +967,7 @@ function sentenceQuestion(forceType) {
       typeLabel: "詞句題・選主語",
       prompt: blanked, promptClass: "sent",
       sub: base.sub + "・中文：" + target.zh,
-      options: opts, answer: opts.findIndex(o => o.correct), autoplay: true,
+      options: opts, answer: opts.findIndex(o => o.correct), autoplay: false, stemSpeaker: false,
       feedback: "正確答案：" + p.form + "（" + p.zh + "）・" + target.at + "（" + target.zh + "）"
     });
   }
@@ -978,7 +980,7 @@ function sentenceQuestion(forceType) {
     typeLabel: "詞句題・整句挖空選詞",
     prompt: blanked, promptClass: "sent",
     sub: base.sub + "・中文：" + target.zh,
-    options: opts, answer: opts.findIndex(o => o.correct), autoplay: true,
+    options: opts, answer: opts.findIndex(o => o.correct), autoplay: false, stemSpeaker: false,
     feedback: "正確答案：" + b.form + "（" + b.zh + "）・" + target.at + "（" + target.zh + "）"
   });
 }
@@ -1222,6 +1224,7 @@ function nextQuestion(force) {
   const speaker = document.getElementById("quizSpeaker");
   setAudioNote("點喇叭聽發音");
   speaker.onclick = () => q.speaker(speaker);
+  document.getElementById("quizSpeakerRow").classList.toggle("hidden", q.stemSpeaker === false);
   const box = document.getElementById("quizOptions");
   box.innerHTML = "";
   const isPic = q.options.some(o => o.pic);
@@ -1261,7 +1264,7 @@ function nextQuestion(force) {
   document.getElementById("quizNextBtn").classList.add("hidden");
   document.getElementById("quizCard").scrollTop = 0;
   updateQuizScore();
-  if (q.autoplay) setTimeout(() => { if (!answered && currentQ === q) q.speaker(speaker); }, 350);
+  if (q.autoplay && q.stemSpeaker !== false) setTimeout(() => { if (!answered && currentQ === q) q.speaker(speaker); }, 350);
 }
 function updateQuizScore() {
   document.getElementById("quizScore").textContent =
@@ -1304,6 +1307,7 @@ function answer(idx, el) {
     wrongCount++; sessionAnswered++; stats[q.key].wrong++;
     fb.innerHTML = esc(q.feedback);
   }
+  document.getElementById("quizSpeakerRow").classList.remove("hidden");
   setTimeout(() => q.speaker(document.getElementById("quizSpeaker")), 420);
   const nextBtn = document.getElementById("quizNextBtn");
   nextBtn.classList.remove("hidden");
