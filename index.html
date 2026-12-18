@@ -172,6 +172,10 @@
   .endbtns { display:flex; gap:12px; flex-wrap:wrap; }
   .endbtns button { flex:1; min-width:160px; }
   .hidden { display:none !important; }
+  /* 使用人次徽章（同找一找/發音網站樣式，副標下方置中） */
+  .visitor-badge-wrap{display:flex;align-items:center;justify-content:center;gap:6px;margin:2px 0 10px}
+  .visitor-badge-label{font-size:12px;font-weight:700;color:var(--accent-dark,#4e3780);opacity:.9;white-space:nowrap;letter-spacing:.02em;line-height:1.2}
+  .visitor-badge{display:block;height:20px;width:auto;max-width:120px;border-radius:4px}
   /* iOS Safari：防止長按選取文字/跳出拷貝選單（必須 -webkit- 前綴才有效） */
   html, body, #app, #hud, #touch, .overlay, .card, button, .tbtn, .opt, .qopt,
   .charCard, #quizCard, #banner, img, canvas {
@@ -307,6 +311,7 @@
     <div class="card">
       <h1>山裡的跑酷</h1>
       <p class="subtitle">答題換能量，陪小動物爬過教室、廁所、圖書館、沙漠、叢林、操場雲端、屋頂雪夜……爬上 1000m 山頂！</p>
+      <div class="visitor-badge-wrap"><span class="visitor-badge-label">使用人次</span><img class="visitor-badge" src="https://api.visitorbadge.io/api/visitors?path=shanli-paoku" alt="使用人次" onerror="this.parentNode.style.display='none'"></div>
       <div class="setting">
         <div class="label">選角色</div>
         <div class="charOpts" id="optChar">
