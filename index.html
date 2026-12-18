@@ -172,6 +172,20 @@
   .endbtns { display:flex; gap:12px; flex-wrap:wrap; }
   .endbtns button { flex:1; min-width:160px; }
   .hidden { display:none !important; }
+  /* 暫停選單：半透明罩住凍結的遊戲畫面，卡片置中 */
+  #pauseOverlay { background:rgba(15,38,24,.72); align-items:center; z-index:20; }
+  #pauseCard { background:#fff; border-radius:22px; width:100%; max-width:420px;
+    padding:24px 22px 22px; text-align:center; }
+  .pausebtns { display:flex; flex-direction:column; gap:12px; margin-top:14px; }
+  .pausebtns button { min-height:58px; font-size:21px; }
+  #quizCard { position:relative; }
+  #quizPauseBtn { position:absolute; top:12px; right:12px; z-index:2; cursor:pointer;
+    border:2.5px solid var(--accent); background:#fff; color:var(--accent-dark);
+    font-family:inherit; font-weight:800; font-size:15px; padding:8px 12px;
+    border-radius:12px; white-space:nowrap; }
+  @media (max-width:480px) {
+    #pauseBtn { padding:9px 7px !important; font-size:14px !important; }
+  }
   /* 使用人次徽章（同找一找/發音網站樣式，副標下方置中） */
   .visitor-badge-wrap{display:flex;align-items:center;justify-content:center;gap:6px;margin:2px 0 10px}
   .visitor-badge-label{font-size:12px;font-weight:700;color:var(--accent-dark,#4e3780);opacity:.9;white-space:nowrap;letter-spacing:.02em;line-height:1.2}
@@ -284,6 +298,7 @@
       <div id="energyNum">能量 600</div>
     </div>
     <div class="stat"><small>時間</small><span id="hudTime">10:00</span></div>
+    <button id="pauseBtn" class="bigbtn" type="button" title="暫停" style="background:#fff;color:var(--accent-dark);border:2.5px solid var(--accent);padding:10px 12px;font-size:clamp(14px,2.4vw,17px);white-space:nowrap">⏸ 暫停</button>
     <button id="soundBtn" class="bigbtn" type="button" style="background:#fff;color:var(--accent-dark);border:2.5px solid var(--accent);padding:10px 12px;font-size:clamp(14px,2.4vw,17px);white-space:nowrap" title="音樂音效開關">🔊</button>
     <button id="quizBtn" class="bigbtn" type="button">答題補能量</button>
   </div>
@@ -390,6 +405,7 @@
   <!-- 答題面板 -->
   <div class="overlay hidden" id="quizOverlay">
     <div id="quizCard">
+      <button id="quizPauseBtn" type="button" title="暫停">⏸ 暫停</button>
       <div id="quizType">看中文選族語</div>
       <div id="quizSpeakerRow"><button type="button" id="quizSpeaker" aria-label="播放發音">🔊</button><span id="quizAudioNote">點喇叭聽發音</span></div>
       <div id="quizPromptPic" class="hidden"></div>
@@ -402,6 +418,19 @@
         <button type="button" class="bigbtn hidden" id="quizNextBtn">下一題</button>
       </div>
       <div id="quizScore"></div>
+    </div>
+  </div>
+
+  <!-- 暫停選單 -->
+  <div class="overlay hidden" id="pauseOverlay">
+    <div id="pauseCard">
+      <h1>⏸ 暫停中</h1>
+      <p class="subtitle">先休息一下，角色和時間都停住了。</p>
+      <div class="pausebtns">
+        <button type="button" class="bigbtn" id="resumeBtn">▶ 繼續玩</button>
+        <button type="button" class="ghostbtn" id="restartBtn">↻ 重新開始</button>
+        <button type="button" class="ghostbtn" id="homeBtn">🏠 回到首頁</button>
+      </div>
     </div>
   </div>
 
@@ -430,7 +459,7 @@
         </table>
       </div>
       <div class="endbtns">
-        <button type="button" class="ghostbtn" id="endSettingsBtn">回到設定</button>
+        <button type="button" class="ghostbtn" id="endSettingsBtn">🏠 回到首頁</button>
         <button type="button" class="bigbtn" id="endAgainBtn">再玩一次</button>
       </div>
     </div>
@@ -653,7 +682,7 @@ function stopMusic() {
 }
 function updateMusic() {
   /* 只在爬山（playing 且沒開答題）時播音樂 */
-  if (soundOn && state === "playing" && !quizOpen) startMusic();
+  if (soundOn && state === "playing" && !quizOpen && !paused) startMusic();
   else stopMusic();
 }
 function sfx(name) {
@@ -819,14 +848,35 @@ function picOptions(kw, nDistract) {
   }));
   return shuffle([correct].concat(distractors));
 }
-function wordQuestion(forceType) {
+/* 同形異義檢查：題幹/答案文字在題庫中重複的詞，該題型不出，避免歧義 */
+function wordDupSets(list) {
+  const seenZ = {}, seenF = {}, dupZ = {}, dupF = {};
+  list.forEach(e => {
+    if (seenZ[e.z]) dupZ[e.z] = true; seenZ[e.z] = true;
+    if (seenF[e.f]) dupF[e.f] = true; seenF[e.f] = true;
+  });
+  return { dupZ: dupZ, dupF: dupF };
+}
+function validWordTypes(e, dups) {
+  const types = [];
+  if (!dups.dupZ[e.z]) types.push("zh2f");
+  if (!dups.dupF[e.f]) types.push("f2zh", "listen");
+  return types;
+}
+function wordQuestion(forceType, targetEntry) {
   if (!pool.length) pool = buildPool();
-  const type = forceType || ["zh2f", "f2zh", "listen"][Math.floor(Math.random() * 3)];
-  const promptField = type === "f2zh" ? "f" : "z";
-  const seen = {}, dup = {};
-  pool.forEach(e => { if (seen[e[promptField]]) dup[e[promptField]] = true; seen[e[promptField]] = true; });
-  const candidates = pool.filter(e => !dup[e[promptField]]);
-  const target = weightedPick(candidates, e => "w|" + e.c + "|" + e.f);
+  const dups = wordDupSets(pool);
+  let type = forceType || null;
+  let target = targetEntry || null;
+  if (target && !type) {
+    const valid = validWordTypes(target, dups);
+    type = valid[Math.floor(Math.random() * valid.length)] || "zh2f";
+  }
+  if (!type) type = ["zh2f", "f2zh", "listen"][Math.floor(Math.random() * 3)];
+  if (!target) {
+    const candidates = pool.filter(e => validWordTypes(e, dups).includes(type));
+    target = weightedPick(candidates, e => "w|" + e.c + "|" + e.f);
+  }
   const optField = type === "f2zh" ? "z" : "f";
   const usedText = new Set([target[optField]]);
   const tiers = [
@@ -862,7 +912,7 @@ function wordQuestion(forceType) {
   };
 }
 function sentKey(s) { return "s|" + s.conv + "|" + s.at; }
-function sentenceQuestion(forceType) {
+function sentenceQuestion(forceType, targetSent, targetConv) {
   const lang = settings.lang;
   const convs = SENTENCE_DATA[lang].conversations;
   const flat = sentenceFlat(lang);
@@ -877,7 +927,7 @@ function sentenceQuestion(forceType) {
     const kwConvs = convs.filter(c => c.sentences.some(picOk));
     if (!kwConvs.length) type = "choice2";
     else {
-      const conv = weightedPick(kwConvs, c => "d|" + c.id);
+      const conv = targetConv || weightedPick(kwConvs, c => "d|" + c.id);
       /* 對話數量以數量明確的句子為準：問句「一個妹妹嗎？」答句「二個妹妹」
          要選二個妹妹那句當關鍵句，圖才有兩個妹妹（Yu 2026-12-18）。 */
       const kwSent = conv.sentences.filter(picOk)
@@ -900,7 +950,7 @@ function sentenceQuestion(forceType) {
   }
   let candidates = flat.filter(has[type]);
   if (!candidates.length) { type = "choice2"; candidates = flat; }
-  const target = weightedPick(candidates, sentKey);
+  const target = targetSent || weightedPick(candidates, sentKey);
   lastTargetKey = sentKey(target);
   const base = {
     kind: "sent", qtype: type, key: sentKey(target), sent: target,
@@ -989,14 +1039,156 @@ function sentenceQuestion(forceType) {
     feedback: "正確答案：" + b.form + "（" + b.zh + "）・" + target.at + "（" + target.zh + "）"
   });
 }
+/* 出題佇列（Yu 2026-12-18「題目不要一直重複，但錯題記得再重複做一次」）：
+   同一局以洗牌佇列出題，答對的題移出本輪，整輪出完前不再出現
+   （同一單字/句子換題型也算同一題，以 key 為準；聽對話與同課句子互斥）；
+   答錯隔 3–5 題再重做一次，重做答對才移出，又答錯同樣再排；
+   整輪出完重新洗牌一輪，未答對的錯題優先。 */
+let qDeck = null;
+let unresolvedWrong = new Set();
+let pendingWrong = [];   /* [{card, dueIn}] 錯題倒數，保證隔 3–5 題才重做 */
+let recentCorrect = [];
+function deckSig() {
+  return [settings.lang, settings.unit, settings.src, settings.type].join("|");
+}
+function buildCards() {
+  pool = buildPool();
+  const cards = [];
+  if (settings.type !== "sent") {
+    const dups = wordDupSets(pool);
+    pool.forEach(e => {
+      if (validWordTypes(e, dups).length)
+        cards.push({ kind: "word", key: "w|" + e.c + "|" + e.f, entry: e });
+    });
+  }
+  if (settings.type !== "word") {
+    sentenceFlat(settings.lang).forEach(s =>
+      cards.push({ kind: "sent", key: sentKey(s), sent: s }));
+    SENTENCE_DATA[settings.lang].conversations.forEach(c => {
+      if (c.sentences.some(picOk))
+        cards.push({ kind: "dialogue", key: "d|" + c.id, conv: c });
+    });
+  }
+  /* 加權洗牌：混合題維持單字約 55% / 詞句約 45% 的出題比例 */
+  const counts = { word: 0, sent: 0 };
+  cards.forEach(c => counts[c.kind === "word" ? "word" : "sent"]++);
+  const shares = settings.type === "mixed" ? { word: 0.55, sent: 0.45 }
+                                           : { word: 1, sent: 1 };
+  cards.forEach(c => {
+    const k = c.kind === "word" ? "word" : "sent";
+    const w = shares[k] / Math.max(1, counts[k]);
+    c._sort = -Math.log(1 - Math.random()) / w;
+  });
+  cards.sort((a, b) => a._sort - b._sort);
+  cards.forEach(c => delete c._sort);
+  return cards;
+}
+function buildDeck() { qDeck = { sig: deckSig(), queue: buildCards() }; }
+function resetQuestionDeck() {
+  qDeck = null; unresolvedWrong = new Set(); pendingWrong = []; recentCorrect = [];
+}
+function refillDeck(excludeKeys) {
+  /* 新一輪接在剩餘佇列後面；還沒答對的錯題已在佇列中，自然優先。
+     剛答對的題先不回來，避免整輪交界立刻重複。 */
+  const inQueue = new Set(qDeck.queue.map(c => c.key));
+  const recent = new Set(recentCorrect);
+  let fresh = buildCards().filter(c => !inQueue.has(c.key) &&
+    !unresolvedWrong.has(c.key) &&
+    !(excludeKeys && excludeKeys.has(c.key)) && !recent.has(c.key));
+  if (!fresh.length)
+    fresh = buildCards().filter(c => !inQueue.has(c.key) &&
+      !unresolvedWrong.has(c.key) &&
+      !(excludeKeys && excludeKeys.has(c.key)));
+  fresh.sort((a, b) => (unresolvedWrong.has(b.key) ? 1 : 0) -
+                       (unresolvedWrong.has(a.key) ? 1 : 0));
+  if (!qDeck.queue.length && fresh.length > 1 && fresh[0].key === lastTargetKey)
+    [fresh[0], fresh[1]] = [fresh[1], fresh[0]];
+  qDeck.queue.push.apply(qDeck.queue, fresh);
+}
+function ensureDeck() {
+  if (!qDeck || qDeck.sig !== deckSig()) {
+    unresolvedWrong = new Set(); pendingWrong = []; recentCorrect = [];
+    buildDeck();
+  }
+  if (!qDeck.queue.length) refillDeck(null);
+}
+function purgeRelated(card) {
+  /* 聽對話題與同課的句子題內容重疊，抽到一種就把另一種移出本輪
+     （還沒答對的錯題保留，它的重做優先） */
+  const convId = card.kind === "dialogue" ? card.conv.id
+               : card.kind === "sent" ? card.sent.conv : null;
+  if (convId == null) return;
+  qDeck.queue = qDeck.queue.filter(c => {
+    if (unresolvedWrong.has(c.key)) return true;
+    if (card.kind === "dialogue")
+      return !(c.kind === "sent" && c.sent.conv === convId);
+    return !(c.kind === "dialogue" && c.conv.id === convId);
+  });
+}
+function questionFromCard(card) {
+  let q;
+  if (card.kind === "word") {
+    q = wordQuestion(null, card.entry);
+  } else if (card.kind === "dialogue") {
+    q = sentenceQuestion("dialogue", null, card.conv);
+  } else {
+    const s = card.sent;
+    const types = ["choice2", "tf"];
+    if (picOk(s)) types.push("pic_tf", "pic_choice");
+    if (s.pron) types.push("cloze_person");
+    if (s.blank) types.push("cloze");
+    q = sentenceQuestion(types[Math.floor(Math.random() * types.length)], s);
+  }
+  q.card = card;
+  return q;
+}
+function onQuestionAnswered(q, correct) {
+  if (!q || !q.card) return;
+  if (correct) {
+    unresolvedWrong.delete(q.key);
+    recentCorrect.push(q.key);
+    if (recentCorrect.length > 12) recentCorrect.shift();
+    return;
+  }
+  unresolvedWrong.add(q.key);
+  /* 倒數排程：之後每出一題新題倒數減一，歸零才重做，間隔保證 3–5 題
+     （佇列清掉同課句子、或另一題錯題插入，都不會把間隔擠短） */
+  pendingWrong.push({ card: q.card, dueIn: 3 + Math.floor(Math.random() * 3) });
+}
+function deckInfo() {
+  return { sig: qDeck ? qDeck.sig : null,
+           queue: qDeck ? qDeck.queue.length : 0,
+           pending: pendingWrong.length,
+           unresolved: Array.from(unresolvedWrong) };
+}
 function pickQuestion(force) {
   if (typeof force === "string" && force) {
+    /* 強制題型（示範/測試用）不走佇列；未答的佇列題先放回去不遺失 */
+    if (currentQ && !answered && currentQ.card && qDeck)
+      qDeck.queue.unshift(currentQ.card);
     if (force.startsWith("word-")) return wordQuestion(force.slice(5));
     if (force.startsWith("sent-")) return sentenceQuestion(force.slice(5));
   }
-  if (settings.type === "word") return wordQuestion();
-  if (settings.type === "sent") return sentenceQuestion();
-  return Math.random() < 0.55 ? wordQuestion() : sentenceQuestion();
+  /* 上一題還沒答就關掉答題、再打開：同一題等著，不跳題也不遺失 */
+  if (currentQ && !answered && currentQ.card) return currentQ;
+  ensureDeck();
+  /* 錯題倒數歸零優先重做；還沒到期的錯題，每出一題新題倒數減一 */
+  const dueIdx = pendingWrong.findIndex(p => p.dueIn <= 0);
+  if (dueIdx >= 0) {
+    const card = pendingWrong.splice(dueIdx, 1)[0].card;
+    purgeRelated(card);
+    return questionFromCard(card);
+  }
+  if (!qDeck.queue.length && pendingWrong.length) {
+    /* 題庫極小又全是待重做錯題：直接重做最早一題，不卡住 */
+    const card = pendingWrong.shift().card;
+    purgeRelated(card);
+    return questionFromCard(card);
+  }
+  const card = qDeck.queue.shift();
+  pendingWrong.forEach(p => p.dueIn--);
+  purgeRelated(card);
+  return questionFromCard(card);
 }
 
 /* ---------------- 遊戲流程 ---------------- */
@@ -1008,7 +1200,7 @@ function startGame() {
   energy = START_ENERGY; elapsed = 0;
   timeLeft = settings.timeLimit;
   highest = 0; checkpointY = 0; checkpointIdx = 0; falls = 0;
-  rightCount = 0; wrongCount = 0; wordStats = {}; sentStats = {}; lastTargetKey = null;
+  rightCount = 0; wrongCount = 0; wordStats = {}; sentStats = {}; lastTargetKey = null; currentQ = null; answered = false; resetQuestionDeck();
   cameraY = 0; quizOpen = false; state = "playing";
   document.getElementById("startOverlay").classList.add("hidden");
   document.getElementById("endOverlay").classList.add("hidden");
@@ -1066,7 +1258,7 @@ function showBanner(text, ms) {
 
 /* ---------------- 物理 ---------------- */
 function tryJump() {
-  if (state !== "playing" || quizOpen || !player) return;
+  if (state !== "playing" || quizOpen || paused || !player) return;
   if (player.jumps >= 2) return;
   if (energy < JUMP_COST) { promptQuiz("能量不夠了，按「答題補能量」！"); return; }
   energy -= JUMP_COST;
@@ -1081,7 +1273,7 @@ function promptQuiz(text) {
   btn.classList.remove("pulse"); void btn.offsetWidth; btn.classList.add("pulse");
 }
 function step(dt) {
-  if (state !== "playing" || quizOpen) return;
+  if (state !== "playing" || quizOpen || paused) return;
   elapsed += dt;
   if (settings.timeLimit > 0) {
     timeLeft -= dt;
@@ -1180,7 +1372,7 @@ function updateHUD() {
 
 /* ---------------- 答題 ---------------- */
 function openQuiz() {
-  if (state !== "playing") return;
+  if (state !== "playing" || paused) return;
   quizOpen = true;
   stopMusic();
   sessionRight = 0; sessionAnswered = 0;
@@ -1312,6 +1504,7 @@ function answer(idx, el) {
     wrongCount++; sessionAnswered++; stats[q.key].wrong++;
     fb.innerHTML = esc(q.feedback);
   }
+  onQuestionAnswered(q, correct);   /* 答對移出本輪；答錯排回佇列隔 3–5 題重做 */
   document.getElementById("quizSpeakerRow").classList.remove("hidden");
   setTimeout(() => q.speaker(document.getElementById("quizSpeaker")), 420);
   const nextBtn = document.getElementById("quizNextBtn");
@@ -1509,7 +1702,11 @@ window.addEventListener("keydown", e => {
   else if (k === "arrowright" || k === "d") input.right = true;
   else if (k === " " || k === "arrowup" || k === "w") { e.preventDefault(); tryJump(); }
   else if (k === "e") { if (quizOpen) closeQuiz(); else openQuiz(); }
-  else if (k === "escape" && quizOpen) closeQuiz();
+  else if (k === "escape" || k === "p") {
+    if (paused) resumeGame();
+    else if (quizOpen) closeQuiz();
+    else if (state === "playing") openPause();
+  }
   if (["arrowleft", "arrowright", "arrowdown"].includes(k)) e.preventDefault();
 });
 window.addEventListener("keyup", e => {
@@ -1592,8 +1789,49 @@ document.getElementById("quizCloseBtn").addEventListener("click", closeQuiz);
 document.getElementById("quizNextBtn").addEventListener("click", () => nextQuestion());
 document.getElementById("startBtn").addEventListener("click", startGame);
 document.getElementById("endAgainBtn").addEventListener("click", startGame);
+/* 暫停選單邏輯 */
+let paused = false;
+function openPause() {
+  if (state !== "playing" || paused) return;
+  paused = true;
+  input.left = input.right = false; input.axis = 0;
+  stopMusic();
+  document.getElementById("pauseOverlay").classList.remove("hidden");
+}
+function resumeGame() {
+  if (!paused) return;
+  paused = false;
+  document.getElementById("pauseOverlay").classList.add("hidden");
+  updateMusic();   /* 回爬山才恢復音樂；答題中本來就不播 */
+}
+function restartGame() {
+  paused = false;
+  document.getElementById("pauseOverlay").classList.add("hidden");
+  startGame();     /* 新的一局：進度、統計、題目佇列全部重置 */
+}
+function goHome() {
+  paused = false; quizOpen = false; state = "start";
+  input.left = input.right = false; input.axis = 0;
+  stopMusic();
+  currentQ = null; answered = false; resetQuestionDeck();
+  document.getElementById("pauseOverlay").classList.add("hidden");
+  document.getElementById("quizOverlay").classList.add("hidden");
+  document.getElementById("endOverlay").classList.add("hidden");
+  document.getElementById("startOverlay").classList.remove("hidden");
+  document.getElementById("hud").style.display = "none";
+  document.getElementById("touch").style.display = "none";
+  refreshPoolInfo();
+}
+document.getElementById("pauseBtn").addEventListener("click", openPause);
+document.getElementById("quizPauseBtn").addEventListener("click", () => {
+  closeQuiz(); openPause();   /* 答題畫面也能暫停/回首頁，不被困住 */
+});
+document.getElementById("resumeBtn").addEventListener("click", resumeGame);
+document.getElementById("restartBtn").addEventListener("click", restartGame);
+document.getElementById("homeBtn").addEventListener("click", goHome);
 document.getElementById("endSettingsBtn").addEventListener("click", () => {
-  state = "start";
+  state = "start"; paused = false; quizOpen = false;
+  currentQ = null; answered = false; resetQuestionDeck();
   document.getElementById("endOverlay").classList.add("hidden");
   document.getElementById("startOverlay").classList.remove("hidden");
   document.getElementById("hud").style.display = "none";
@@ -1711,7 +1949,8 @@ window.__game = {
   get currentQ() { return currentQ; },
   get platforms() { return platforms; },
   buildPool, buildPlatforms, startGame, openQuiz, closeQuiz, nextQuestion,
-  pickQuestion, simulateBot, ENERGY_PER_Q, endGame,
+  pickQuestion, simulateBot, ENERGY_PER_Q, endGame, answer, deckInfo,
+  openPause, resumeGame, restartGame, goHome, get paused() { return paused; },
   playClips, playWordAudio, SENTENCE_DATA, AUDIO_INDEX, PIC_INDEX, sentenceFlat,
   toggleSound, sfx, musicPlaying: () => musicTimer !== null, get soundOn() { return soundOn; },
   forceQuestion(f) { quizOpen = true; document.getElementById("quizOverlay").classList.remove("hidden"); nextQuestion(f); return currentQ; },
