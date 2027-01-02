@@ -2137,5 +2137,41 @@ window.__game = {
 })();
 </script>
 <a href="https://chiasan3-niun.github.io/niun-games-home/" aria-label="回大廳" style="position:fixed;left:10px;top:10px;z-index:2147483647;background:rgba(255,255,255,.92);color:#5b4636;border:2px solid #d9c7a7;border-radius:999px;padding:6px 12px;font:700 13px/1.2 'PingFang TC','Microsoft JhengHei','Noto Sans TC',sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.18)">🏠 回大廳</a>
+<!-- niun-ui-20270102: 操作區放大、訊息縮小四周、長文字收進 ? 浮動視窗（功能/使用人次/圖鑑全留） -->
+<style>
+#niunHelpBtn{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:2147483646;width:44px;height:44px;border-radius:50%;border:2px solid rgba(0,0,0,.18);background:rgba(255,255,255,.95);color:#444;font:900 22px/1 sans-serif;box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:pointer;padding:0}
+#niunHelpPanel{position:fixed;right:10px;bottom:calc(62px + env(safe-area-inset-bottom));z-index:2147483646;width:min(340px,88vw);max-height:68dvh;overflow:auto;background:rgba(255,253,247,.98);color:#3a3226;border:2px solid rgba(0,0,0,.15);border-radius:18px;box-shadow:0 10px 32px rgba(0,0,0,.3);padding:14px 16px;font:400 14px/1.7 'PingFang TC','Microsoft JhengHei','Noto Sans TC',sans-serif;text-align:left;display:none}
+#niunHelpPanel.open{display:block}
+#niunHelpPanel h3{margin:0 28px 8px 0;font-size:16px}
+#niunHelpPanel>div{margin:8px 0;word-break:break-word}
+#niunHelpPanel a{color:#1a5fb4;word-break:break-all}
+#niunHelpClose{position:absolute;top:6px;right:8px;width:36px;height:36px;border:0;background:transparent;font-size:20px;cursor:pointer;color:#666}
+#niunHelpBtn{bottom:96px}#niunHelpPanel{bottom:calc(96px + 52px)}.howto,.keys{display:none!important}
+#startOverlay h1{font-size:26px!important;margin:2px 0}
+#startOverlay .subtitle{font-size:13px!important;margin:0 0 6px!important;line-height:1.45}
+.visitor-badge{height:16px!important}
+.visitor-badge-label{font-size:11px}
+.opt{min-height:48px;padding:12px 18px!important;font-size:17px!important}
+select{min-height:48px;font-size:16px}
+.bigbtn{min-height:52px}
+.setting{margin-bottom:8px!important}
+.charCard{min-height:52px}
+</style>
+<script>(function(){if(window.__niunHelp)return;window.__niunHelp=1;
+var sels=[".howto", ".keys"],extra="";
+var b=document.createElement('button');b.id='niunHelpBtn';b.textContent='?';b.setAttribute('aria-label','說明與資料來源');
+var p=document.createElement('div');p.id='niunHelpPanel';
+p.innerHTML='<button id="niunHelpClose" aria-label="關閉">✕</button><h3>說明・資料來源</h3><div id="niunHelpBody"></div>';
+document.body.appendChild(b);document.body.appendChild(p);
+function refresh(){var h=extra;sels.forEach(function(s){document.querySelectorAll(s).forEach(function(e){var t=e.innerHTML.replace(/ id="[^"]*"/g,'');if(t.trim())h+='<div>'+t+'</div>';});});
+document.getElementById('niunHelpBody').innerHTML=h;}
+b.onclick=function(){refresh();p.classList.toggle('open');};
+p.querySelector('#niunHelpClose').onclick=function(){p.classList.remove('open');};
+
+document.querySelectorAll('img[src*="visitorbadge"]').forEach(function(im){var hide=function(){var p=im.closest('.usage')||im.parentElement;if(p)p.style.display='none';};im.addEventListener('error',hide);if(im.complete&&im.naturalWidth===0)hide();});
+var chk=function(){document.querySelectorAll('.usage').forEach(function(u){if(!u.querySelector('img')&&u.textContent.indexOf('連網顯示')>=0)u.style.display='none';});};
+chk();setTimeout(chk,1500);setTimeout(chk,4000);
+
+})();</script>
 </body>
 </html>
